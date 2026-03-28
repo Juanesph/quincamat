@@ -1,0 +1,13 @@
+{
+  "name": "quincamat",
+  "version": "1.0.0",
+  "description": "Optimizador de cortes Quincamat",
+  "scripts": {
+    "start": "node backend/server.js",
+    "install:backend": "cd backend && npm install",
+    "postinstall": "cd backend && npm install"
+  },
+  "engines": {
+    "node": ">=18.0.0"
+  }
+}

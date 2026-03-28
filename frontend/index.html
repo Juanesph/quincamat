@@ -1,0 +1,1145 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Quincamat - Optimizador de Cortes</title>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.5.28/jspdf.plugin.autotable.min.js"></script>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body { font-family: 'Segoe UI', Tahoma, sans-serif; background: #e8ecf0; color: #222; }
+
+        .navbar {
+            background: #1a1a2e; color: white;
+            display: flex; align-items: center; justify-content: space-between;
+            height: 56px; padding: 0 24px;
+            box-shadow: 0 2px 10px rgba(0,0,0,0.4);
+            position: sticky; top: 0; z-index: 500;
+        }
+        .navbar-brand { display: flex; align-items: center; gap: 10px; }
+        .navbar-brand h1 { font-size: 1.1em; color: #00c853; letter-spacing: 1px; }
+        .navbar-brand span { font-size: 0.7em; color: #aaa; }
+        .nav-tabs { display: flex; gap: 4px; }
+        .nav-tab {
+            padding: 7px 16px; border: none; background: transparent;
+            color: #bbb; cursor: pointer; border-radius: 6px; font-size: 0.85em;
+            transition: all 0.15s; font-weight: 500;
+        }
+        .nav-tab:hover { background: #2a2a4a; color: white; }
+        .nav-tab.active { background: #00c853; color: #111; font-weight: 700; }
+
+        .page { display: none; padding: 20px; max-width: 1400px; margin: auto; }
+        .page.active { display: block; }
+
+        .card {
+            background: white; border-radius: 10px;
+            box-shadow: 0 1px 6px rgba(0,0,0,0.1); padding: 18px; margin-bottom: 16px;
+        }
+        .card-title {
+            font-size: 0.85em; font-weight: 700; text-transform: uppercase;
+            letter-spacing: 0.5px; color: #444; border-bottom: 2px solid #00c853;
+            padding-bottom: 8px; margin-bottom: 14px;
+        }
+
+        .grid-auto { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px,1fr)); gap: 10px; }
+        .fg { display: flex; flex-direction: column; gap: 4px; }
+        .fg label { font-size: 0.72em; font-weight: 700; color: #666; text-transform: uppercase; }
+        .fg input, .fg select {
+            padding: 8px 10px; border: 1.5px solid #ddd; border-radius: 6px;
+            font-size: 0.88em; background: #fafafa; transition: border 0.15s;
+        }
+        .fg input:focus, .fg select:focus { outline: none; border-color: #00c853; background: white; }
+        .fg input:disabled, .fg select:disabled { background: #f0f0f0; color: #999; cursor: not-allowed; }
+
+        /* Cantos */
+        .cantos-row { display: flex; gap: 6px; align-items: flex-start; flex-wrap: wrap; margin-top: 2px; }
+        .canto-check {
+            display: flex; flex-direction: column; align-items: center; gap: 3px;
+            background: #f5f5f5; border: 1.5px solid #ddd; border-radius: 8px;
+            padding: 7px 10px; cursor: pointer; transition: all 0.15s; min-width: 64px;
+            user-select: none; position: relative;
+        }
+        .canto-check:hover { border-color: #00c853; background: #f0fff4; }
+        .canto-check.active { border-color: #00c853; background: #e8fff0; }
+        .canto-check input[type=checkbox] { display: none; }
+        .canto-check .c-icon { font-size: 1.1em; line-height:1; }
+        .canto-check .c-label { font-size: 0.68em; font-weight: 700; color: #888; }
+        .canto-check .c-grosor {
+            font-size: 0.7em; padding: 1px 5px; border-radius: 4px; border: 1px solid #ccc;
+            background: white; display: none; width: 58px; text-align: center; cursor: pointer;
+        }
+        .canto-check.active .c-grosor { display: block; }
+        .canto-check .c-val { font-size: 0.72em; color: #00a040; font-weight: 700; display: none; }
+        .canto-check.active .c-val { display: block; }
+
+        /* Botones */
+        .btn {
+            padding: 8px 18px; border: none; border-radius: 6px;
+            cursor: pointer; font-weight: 700; font-size: 0.88em;
+            transition: all 0.15s; display: inline-flex; align-items: center; gap: 6px;
+        }
+        .btn:hover { opacity: 0.85; transform: translateY(-1px); }
+        .btn:active { transform: translateY(0); }
+        .btn-green  { background: #00c853; color: #111; }
+        .btn-blue   { background: #1565c0; color: white; }
+        .btn-red    { background: #c62828; color: white; }
+        .btn-dark   { background: #1a1a2e; color: white; }
+        .btn-gray   { background: #607d8b; color: white; }
+        .btn-excel  { background: #1b5e20; color: white; }
+        .btn-lg { width: 100%; padding: 14px; font-size: 1em; justify-content: center; margin-top: 12px; }
+        .btn-sm { padding: 4px 10px; font-size: 0.78em; }
+
+        /* Tablas */
+        .table-wrap { overflow-x: auto; }
+        table { width: 100%; border-collapse: collapse; font-size: 0.83em; }
+        th { background: #1a1a2e; color: white; padding: 9px 10px; text-align: left; font-size: 0.8em; white-space: nowrap; }
+        td { padding: 8px 10px; border-bottom: 1px solid #eee; vertical-align: middle; }
+        tr:hover td { background: #f5f9ff; }
+        .tdc { text-align: center; }
+
+        /* Badges */
+        .badge { display: inline-block; padding: 2px 9px; border-radius: 20px; font-size: 0.73em; font-weight: 700; }
+        .badge-pendiente  { background: #fff8e1; color: #f57f17; }
+        .badge-proceso    { background: #e3f2fd; color: #1565c0; }
+        .badge-completado { background: #e8f5e9; color: #2e7d32; }
+        .badge-cancelado  { background: #fce4ec; color: #880e4f; }
+
+        /* Stats */
+        .stats-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px,1fr)); gap: 14px; margin-bottom: 20px; }
+        .stat-card {
+            background: white; border-radius: 10px; padding: 18px 16px;
+            text-align: center; box-shadow: 0 1px 5px rgba(0,0,0,0.08);
+        }
+        .stat-card .s-num { font-size: 2.2em; font-weight: 800; color: #1a1a2e; line-height: 1; }
+        .stat-card .s-lbl { font-size: 0.72em; color: #888; margin-top: 6px; }
+        .stat-card .s-ico { font-size: 1.5em; margin-bottom: 4px; }
+
+        /* Placa resultado */
+        .placa-wrap {
+            border: 2px solid #ccc; border-radius: 10px;
+            overflow: hidden; margin-bottom: 24px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.1);
+        }
+        .placa-header {
+            background: #1a1a2e; color: white;
+            padding: 10px 16px; display: flex; justify-content: space-between; align-items: center;
+        }
+        .placa-header span { font-size: 0.82em; color: #aaa; }
+        .canvas-container { background: #f0f0f0; padding: 8px; display: flex; justify-content: center; overflow-x: auto; }
+        canvas { display: block; border: 1px solid #bbb; background: white; }
+
+        .placa-data { padding: 12px 16px; background: white; }
+        .ptabs { display: flex; gap: 6px; margin-bottom: 12px; }
+        .ptab {
+            padding: 5px 14px; border: 1.5px solid #ddd; border-radius: 20px;
+            font-size: 0.78em; font-weight: 700; cursor: pointer; background: #f5f5f5;
+            transition: all 0.15s;
+        }
+        .ptab.active { background: #1a1a2e; color: white; border-color: #1a1a2e; }
+
+        /* Tags de canto */
+        .canto-tag {
+            display: inline-block; padding: 1px 6px; border-radius: 4px;
+            font-size: 0.68em; font-weight: 700; margin: 1px;
+        }
+        .ct-04 { background: #e3f2fd; color: #1565c0; }
+        .ct-15 { background: #f3e5f5; color: #6a1b9a; }
+        .ct-20 { background: #fce4ec; color: #880e4f; }
+
+        /* Chips sobrantes */
+        .sobrante-chip {
+            display: inline-flex; align-items: center; gap: 4px;
+            background: #f1f8e9; border: 1px solid #aed581;
+            border-radius: 6px; padding: 4px 10px; margin: 3px;
+            font-size: 0.78em;
+        }
+
+        /* Resumen canto en placa */
+        .canto-resumen-box { background: #f8f9fa; border-radius: 8px; padding: 12px 14px; margin-top:6px; }
+        .canto-resumen-line {
+            display: flex; justify-content: space-between;
+            font-size: 0.82em; padding: 4px 0; border-bottom: 1px solid #eee;
+        }
+        .canto-resumen-line:last-child { border: none; }
+
+        /* Resumen final */
+        .resumen-final-box {
+            background: #1a1a2e; color: white; border-radius: 10px;
+            padding: 20px; margin-top: 20px;
+        }
+        .resumen-final-box h3 { color: #00c853; margin-bottom: 14px; font-size: 0.95em; text-transform: uppercase; letter-spacing: 1px; }
+        .res-line {
+            display: flex; justify-content: space-between;
+            font-size: 0.88em; padding: 7px 0; border-bottom: 1px solid #2a2a3e;
+        }
+        .res-line:last-child { border: none; font-weight: 700; font-size: 1em; color: #00c853; }
+
+        /* Modal */
+        .modal-overlay {
+            display: none; position: fixed; inset: 0;
+            background: rgba(0,0,0,0.55); z-index: 1000;
+            align-items: center; justify-content: center;
+        }
+        .modal-overlay.open { display: flex; }
+        .modal {
+            background: white; border-radius: 12px; padding: 26px;
+            width: 92%; max-width: 480px; box-shadow: 0 12px 40px rgba(0,0,0,0.3);
+        }
+        .modal h3 { margin-bottom: 16px; font-size: 1em; border-bottom: 2px solid #00c853; padding-bottom: 8px; }
+        .modal-footer { display: flex; gap: 8px; justify-content: flex-end; margin-top: 18px; }
+
+        /* Toast */
+        .toast {
+            position: fixed; bottom: 28px; right: 28px;
+            background: #1a1a2e; color: white; padding: 12px 20px;
+            border-radius: 8px; font-size: 0.88em; z-index: 9999;
+            transform: translateY(80px); opacity: 0;
+            transition: all 0.3s; border-left: 4px solid #00c853; max-width: 320px;
+        }
+        .toast.show { transform: translateY(0); opacity: 1; }
+        .toast.error { border-left-color: #c62828; }
+
+        /* Save bar */
+        .save-bar {
+            background: #fffde7; border: 1px solid #ffd54f; border-radius: 8px;
+            padding: 10px 16px; margin-bottom: 14px;
+            display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
+        }
+        .save-bar span { font-size: 0.83em; color: #7a5a00; }
+
+        .alert-warn { padding:8px 14px;border-radius:6px;font-size:0.8em;background:#fff3e0;color:#e65100;border:1px solid #ffcc80;margin-top:8px;display:none; }
+
+        .ingreso-row { display:flex;gap:8px;flex-wrap:wrap;align-items:flex-end;background:#f8f9fa;padding:14px;border-radius:8px;border:1.5px dashed #ccc; }
+
+        @media(max-width:700px){
+            .navbar{padding:0 12px;}
+            .nav-tab{padding:5px 10px;font-size:0.75em;}
+            .ingreso-row{flex-direction:column;}
+        }
+    </style>
+</head>
+<body>
+
+<nav class="navbar">
+    <div class="navbar-brand">
+        <h1>🪵 QUINCAMAT</h1>
+        <span>Optimizador de Cortes</span>
+    </div>
+    <div class="nav-tabs">
+        <button class="nav-tab active"  onclick="showPage('dashboard',this)">📊 Dashboard</button>
+        <button class="nav-tab" onclick="showPage('optimizador',this)">⚙️ Optimizador</button>
+        <button class="nav-tab" onclick="showPage('proyectos',this)">📁 Proyectos</button>
+        <button class="nav-tab" onclick="showPage('clientes',this)">👤 Clientes</button>
+        <button class="nav-tab" onclick="showPage('historial',this)">📋 Historial</button>
+    </div>
+</nav>
+
+<div id="toast" class="toast"></div>
+
+<!-- ═══ DASHBOARD ═══ -->
+<div id="page-dashboard" class="page active">
+    <div class="stats-grid">
+        <div class="stat-card" style="border-top:4px solid #00c853"><div class="s-ico">📁</div><div class="s-num" id="st-proy">-</div><div class="s-lbl">Proyectos</div></div>
+        <div class="stat-card" style="border-top:4px solid #1565c0"><div class="s-ico">👤</div><div class="s-num" id="st-cli">-</div><div class="s-lbl">Clientes</div></div>
+        <div class="stat-card" style="border-top:4px solid #e65100"><div class="s-ico">⏳</div><div class="s-num" id="st-pend">-</div><div class="s-lbl">Pendientes</div></div>
+        <div class="stat-card" style="border-top:4px solid #6a1b9a"><div class="s-ico">⚡</div><div class="s-num" id="st-opt">-</div><div class="s-lbl">Optimizaciones</div></div>
+    </div>
+    <div class="card">
+        <div class="card-title">Proyectos Recientes</div>
+        <div class="table-wrap">
+            <table><thead><tr><th>Proyecto</th><th>Cliente</th><th>Material</th><th>Estado</th><th>Fecha</th><th>Acción</th></tr></thead>
+            <tbody id="tbl-recientes"></tbody></table>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ OPTIMIZADOR ═══ -->
+<div id="page-optimizador" class="page">
+
+    <div class="save-bar">
+        <span>💾 Guardar como proyecto</span>
+        <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center;">
+            <select id="selClienteOpt" style="min-width:140px;padding:7px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:0.85em;"></select>
+            <input type="text" id="inputNomProy" placeholder="Nombre del proyecto…" style="min-width:190px;padding:7px 10px;border:1.5px solid #ddd;border-radius:6px;font-size:0.85em;">
+            <button class="btn btn-green btn-sm" onclick="guardarProyecto()">💾 Guardar</button>
+        </div>
+    </div>
+
+    <!-- Config placa -->
+    <div class="card">
+        <div class="card-title">⚙️ Configuración de Placa</div>
+        <div class="grid-auto">
+            <div class="fg">
+                <label>Tipo de Material</label>
+                <select id="tipoMaterial" onchange="cambiarMaterial()">
+                    <option value="m15">Melamina 15mm</option>
+                    <option value="m18">Melamina 18mm</option>
+                    <option value="v15">Melamina VETA 15mm</option>
+                    <option value="v18">Melamina VETA 18mm</option>
+                    <option value="ab">Alto Brillo</option>
+                    <option value="mdf">MDF</option>
+                </select>
+            </div>
+            <div class="fg"><label>Ancho Placa (mm)</label><input type="number" id="anchoPlaca" value="2480"></div>
+            <div class="fg"><label>Alto Placa (mm)</label><input type="number" id="altoPlaca" value="1810"></div>
+            <div class="fg"><label>Sierra / Kerf (mm)</label><input type="number" id="kerf" value="4"></div>
+        </div>
+        <div id="avisoMat" class="alert-warn"></div>
+    </div>
+
+    <!-- Agregar piezas -->
+    <div class="card">
+        <div class="card-title">➕ Agregar Piezas</div>
+        <div style="margin-bottom:12px;display:flex;gap:8px;flex-wrap:wrap;">
+            <input type="file" id="excelInput" accept=".xlsx,.xls" style="display:none" onchange="leerExcel(event)">
+            <button class="btn btn-excel" onclick="document.getElementById('excelInput').click()">📥 Cargar Excel</button>
+            <button class="btn btn-gray btn-sm" onclick="limpiarPiezas()">🗑 Limpiar todo</button>
+        </div>
+
+        <div class="ingreso-row">
+            <div class="fg" style="width:74px;">
+                <label>Cantidad</label>
+                <input type="number" id="pCant" value="1" min="1" style="text-align:center;">
+            </div>
+            <div class="fg" style="width:100px;">
+                <label>Largo (mm)</label>
+                <input type="number" id="pLargo" placeholder="600">
+            </div>
+            <div class="fg" style="width:100px;">
+                <label>Ancho (mm)</label>
+                <input type="number" id="pAncho" placeholder="400">
+            </div>
+            <div class="fg" style="width:88px;">
+                <label>Giro</label>
+                <select id="pVeta">
+                    <option value="si">Permitir</option>
+                    <option value="no">Fijo</option>
+                </select>
+            </div>
+            <div class="fg">
+                <label>Tapacanto por lado (clic para activar, selecciona grosor)</label>
+                <div class="cantos-row" id="cantos-row"></div>
+            </div>
+            <button class="btn btn-green" style="align-self:flex-end;white-space:nowrap;" onclick="agregarPieza()">+ Añadir</button>
+        </div>
+
+        <div class="table-wrap" style="margin-top:16px;">
+            <table>
+                <thead><tr>
+                    <th>#</th><th>Cant.</th><th>Largo × Ancho</th><th>Giro</th>
+                    <th>Superior</th><th>Inferior</th><th>Izquierdo</th><th>Derecho</th>
+                    <th></th>
+                </tr></thead>
+                <tbody id="cuerpoPrevia"></tbody>
+            </table>
+        </div>
+    </div>
+
+    <button class="btn btn-dark btn-lg" onclick="optimizar()">⚡ GENERAR OPTIMIZACIÓN</button>
+    <button id="btnPdf" class="btn btn-red btn-lg" style="display:none;margin-top:8px;" onclick="exportarPDF()">📄 DESCARGAR PDF</button>
+
+    <div id="resultados" style="margin-top:16px;"></div>
+    <div id="resumenGeneral"></div>
+</div>
+
+<!-- ═══ PROYECTOS ═══ -->
+<div id="page-proyectos" class="page">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 style="font-size:1.1em;">📁 Proyectos</h2>
+    </div>
+    <div class="card">
+        <div class="table-wrap">
+            <table><thead><tr><th>Nombre</th><th>Cliente</th><th>Material</th><th>Estado</th><th>Creado</th><th>Acciones</th></tr></thead>
+            <tbody id="tbl-proyectos"></tbody></table>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ CLIENTES ═══ -->
+<div id="page-clientes" class="page">
+    <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:16px;">
+        <h2 style="font-size:1.1em;">👤 Clientes</h2>
+        <button class="btn btn-green" onclick="abrirModalCliente()">+ Nuevo Cliente</button>
+    </div>
+    <div class="card">
+        <div class="table-wrap">
+            <table><thead><tr><th>Nombre</th><th>Teléfono</th><th>Email</th><th>Acciones</th></tr></thead>
+            <tbody id="tbl-clientes"></tbody></table>
+        </div>
+    </div>
+</div>
+
+<!-- ═══ HISTORIAL ═══ -->
+<div id="page-historial" class="page">
+    <h2 style="font-size:1.1em;margin-bottom:16px;">📋 Historial de Optimizaciones</h2>
+    <div class="card">
+        <div class="table-wrap">
+            <table><thead><tr><th>Fecha</th><th>Proyecto</th><th>Cliente</th><th>Placas</th><th>Tapacanto (m)</th><th>Acción</th></tr></thead>
+            <tbody id="tbl-historial"></tbody></table>
+        </div>
+    </div>
+</div>
+
+<!-- MODAL CLIENTE -->
+<div id="modalCliente" class="modal-overlay">
+    <div class="modal">
+        <h3 id="mCliTitulo">Nuevo Cliente</h3>
+        <input type="hidden" id="mCliId">
+        <div style="display:flex;flex-direction:column;gap:10px;">
+            <div class="fg"><label>Nombre *</label><input type="text" id="mCliNombre"></div>
+            <div class="fg"><label>Teléfono</label><input type="text" id="mCliTel"></div>
+            <div class="fg"><label>Email</label><input type="email" id="mCliEmail"></div>
+            <div class="fg"><label>Dirección</label><input type="text" id="mCliDir"></div>
+        </div>
+        <div class="modal-footer">
+            <button class="btn btn-gray" onclick="cerrarModalCliente()">Cancelar</button>
+            <button class="btn btn-green" onclick="guardarCliente()">💾 Guardar</button>
+        </div>
+    </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════
+// CONFIG
+// ═══════════════════════════════════════════════════════════
+const API = (window.location.hostname==='localhost'||window.location.hostname==='127.0.0.1')
+    ? 'http://localhost:3000/api' : '/api';
+
+const GROSORES_LABEL = {'0.4':'0.4mm','1.5':'1.5mm','2.0':'2.0mm'};
+const LADOS = [
+    {id:'s', label:'Superior', icon:'⬆'},
+    {id:'i', label:'Inferior',  icon:'⬇'},
+    {id:'z', label:'Izq.',      icon:'⬅'},
+    {id:'d', label:'Der.',      icon:'➡'}
+];
+const PALETA = [
+    '#d4a373','#ccd5ae','#a8dadc','#f4a261','#b7c9a8',
+    '#e0b4d4','#a0c4ff','#f9c74f','#b5ead7','#ffc8a2',
+    '#c9b1d9','#b5c9e2','#f7d6c2','#d4e4bc','#e8c3c3'
+];
+
+let piezasModelos    = [];
+let currentProyectoId = null;
+let ultimasPlacas    = null;
+let cantosBloqueados = false;
+
+// ═══════════════════════════════════════════════════════════
+// NAV
+// ═══════════════════════════════════════════════════════════
+function showPage(name, btn) {
+    document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+    document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+    document.getElementById('page-'+name).classList.add('active');
+    if (btn) btn.classList.add('active');
+    if (name==='dashboard')  cargarDashboard();
+    if (name==='proyectos')  cargarProyectos();
+    if (name==='clientes')   cargarClientes();
+    if (name==='historial')  cargarHistorial();
+}
+
+// TOAST
+function toast(msg,type='ok'){
+    const t=document.getElementById('toast');
+    t.textContent=msg;
+    t.className='toast show'+(type==='error'?' error':'');
+    clearTimeout(t._t);
+    t._t=setTimeout(()=>t.classList.remove('show'),3500);
+}
+
+// API
+async function apiFetch(path,opts={}){
+    try{
+        const r=await fetch(API+path,{headers:{'Content-Type':'application/json',...(opts.headers||{})},...opts});
+        if(!r.ok){const e=await r.json().catch(()=>({}));throw new Error(e.error||'Error servidor');}
+        return r.json();
+    }catch(e){toast('❌ '+e.message,'error');throw e;}
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDER CANTOS INPUT — botones interactivos con selector
+// ═══════════════════════════════════════════════════════════
+function renderCantosInput(){
+    const row=document.getElementById('cantos-row');
+    row.innerHTML='';
+    LADOS.forEach(l=>{
+        const div=document.createElement('div');
+        div.className='canto-check';
+        div.id='cw-'+l.id;
+
+        const grosOpts = cantosBloqueados
+            ? `<option value="0.4">0.4mm</option>`
+            : `<option value="0.4">0.4mm</option><option value="1.5">1.5mm</option><option value="2.0">2.0mm</option>`;
+
+        div.innerHTML=`
+            <span class="c-icon">${l.icon}</span>
+            <span class="c-label">${l.label}</span>
+            <input type="checkbox" id="c${l.id.toUpperCase()}">
+            <select class="c-grosor" id="cg${l.id.toUpperCase()}">${grosOpts}</select>
+            <span class="c-val" id="cv${l.id.toUpperCase()}"></span>
+        `;
+        div.addEventListener('click',function(e){
+            if(e.target.tagName==='SELECT'||e.target.tagName==='OPTION')return;
+            const cb=this.querySelector('input');
+            if(cantosBloqueados) this.querySelector('select').value='0.4';
+            cb.checked=!cb.checked;
+            actualizarCantoWrap(l.id);
+        });
+        div.querySelector('select').addEventListener('change',()=>{
+            if(cantosBloqueados){ div.querySelector('select').value='0.4'; return; }
+            actualizarCantoWrap(l.id);
+        });
+        row.appendChild(div);
+    });
+}
+
+function actualizarCantoWrap(id){
+    const ID=id.toUpperCase();
+    const wrap=document.getElementById('cw-'+id);
+    const cb=document.getElementById('c'+ID);
+    const sel=document.getElementById('cg'+ID);
+    const val=document.getElementById('cv'+ID);
+    if(cb.checked){
+        wrap.classList.add('active');
+        val.textContent=sel.value+'mm';
+    } else {
+        wrap.classList.remove('active');
+        val.textContent='';
+    }
+}
+
+function getCantos(){
+    const obj={};
+    LADOS.forEach(l=>{
+        const ID=l.id.toUpperCase();
+        const cb=document.getElementById('c'+ID);
+        const sel=document.getElementById('cg'+ID);
+        obj[l.id]=cb.checked ? sel.value : null;
+    });
+    return obj;
+}
+
+// ═══════════════════════════════════════════════════════════
+// MATERIAL
+// ═══════════════════════════════════════════════════════════
+function cambiarMaterial(){
+    const mat=document.getElementById('tipoMaterial').value;
+    const aw=document.getElementById('anchoPlaca'), ah=document.getElementById('altoPlaca');
+    const av=document.getElementById('avisoMat');
+
+    if(mat.includes('15')||mat.includes('18')){aw.value=2480;ah.value=1810;}
+    else if(mat==='ab'){aw.value=2800;ah.value=1220;}
+    else if(mat==='mdf'){aw.value=2440;ah.value=1520;}
+
+    cantosBloqueados=mat.includes('15');
+    if(cantosBloqueados){
+        av.textContent='⚠️ Melamina 15mm: solo tapacanto 0.4mm permitido.';
+        av.style.display='block';
+    } else {
+        av.style.display='none';
+    }
+    renderCantosInput();
+}
+
+// ═══════════════════════════════════════════════════════════
+// PIEZAS
+// ═══════════════════════════════════════════════════════════
+function agregarPieza(){
+    const largo=parseFloat(document.getElementById('pLargo').value);
+    const ancho=parseFloat(document.getElementById('pAncho').value);
+    const cant=parseInt(document.getElementById('pCant').value)||1;
+    const veta=document.getElementById('pVeta').value==='si';
+    if(!largo||!ancho){toast('Ingresa largo y ancho','error');return;}
+    const cantos=getCantos();
+    piezasModelos.push({id:Date.now()+Math.random(),largo,ancho,cant,veta,cantos});
+    actualizarTablaPrevia();
+    document.getElementById('pLargo').value='';
+    document.getElementById('pAncho').value='';
+    document.getElementById('pCant').value='1';
+    LADOS.forEach(l=>{
+        document.getElementById('c'+l.id.toUpperCase()).checked=false;
+        actualizarCantoWrap(l.id);
+    });
+}
+
+function limpiarPiezas(){
+    if(!piezasModelos.length)return;
+    if(!confirm('¿Limpiar todas las piezas?'))return;
+    piezasModelos=[];actualizarTablaPrevia();
+}
+
+function cantoTag(g){
+    if(!g)return '';
+    const cls=g==='0.4'?'ct-04':g==='1.5'?'ct-15':'ct-20';
+    return `<span class="canto-tag ${cls}">${g}mm</span>`;
+}
+
+function actualizarTablaPrevia(){
+    const b=document.getElementById('cuerpoPrevia');
+    if(!piezasModelos.length){
+        b.innerHTML='<tr><td colspan="9" style="text-align:center;color:#bbb;padding:24px;">Sin piezas aún.</td></tr>';
+        return;
+    }
+    b.innerHTML=piezasModelos.map((p,i)=>`
+        <tr>
+            <td class="tdc"><b>${i+1}</b></td>
+            <td class="tdc">${p.cant}</td>
+            <td><b>${p.largo}</b> × ${p.ancho} mm</td>
+            <td class="tdc">${p.veta?'✅':'🔒'}</td>
+            <td class="tdc">${p.cantos.s?cantoTag(p.cantos.s):'—'}</td>
+            <td class="tdc">${p.cantos.i?cantoTag(p.cantos.i):'—'}</td>
+            <td class="tdc">${p.cantos.z?cantoTag(p.cantos.z):'—'}</td>
+            <td class="tdc">${p.cantos.d?cantoTag(p.cantos.d):'—'}</td>
+            <td><button class="btn btn-red btn-sm" onclick="piezasModelos.splice(${i},1);actualizarTablaPrevia()">✕</button></td>
+        </tr>`).join('');
+}
+
+// EXCEL
+function leerExcel(event){
+    const file=event.target.files[0];
+    const reader=new FileReader();
+    reader.onload=(e)=>{
+        const wb=XLSX.read(new Uint8Array(e.target.result),{type:'array'});
+        const data=XLSX.utils.sheet_to_json(wb.Sheets[wb.SheetNames[0]]);
+        data.forEach(f=>{
+            const g=g=>cantosBloqueados?'0.4':(f['TC_'+g]||'0.4');
+            piezasModelos.push({
+                id:Date.now()+Math.random(),
+                largo:parseFloat(f.Largo||f.Ancho_Final||0),
+                ancho:parseFloat(f.Ancho||f.Alto_Final||0),
+                cant:parseInt(f.Cantidad||1),
+                veta:String(f.Veta||'').toLowerCase()==='si',
+                cantos:{
+                    s:f.Canto_Sup==1?g('Sup'):null,
+                    i:f.Canto_Inf==1?g('Inf'):null,
+                    z:f.Canto_Izq==1?g('Izq'):null,
+                    d:f.Canto_Der==1?g('Der'):null
+                }
+            });
+        });
+        actualizarTablaPrevia();
+        toast('✅ '+data.length+' piezas importadas');
+    };
+    reader.readAsArrayBuffer(file);
+}
+
+// ═══════════════════════════════════════════════════════════
+// OPTIMIZADOR — guillotina
+// ═══════════════════════════════════════════════════════════
+function optimizar(){
+    if(!piezasModelos.length){toast('Agrega piezas primero','error');return;}
+    const pW=parseFloat(document.getElementById('anchoPlaca').value);
+    const pH=parseFloat(document.getElementById('altoPlaca').value);
+    const kerf=parseFloat(document.getElementById('kerf').value);
+
+    let flat=[];
+    piezasModelos.forEach((m,mi)=>{
+        for(let i=0;i<m.cant;i++) flat.push({...m,uid:mi+1});
+    });
+    flat.sort((a,b)=>(b.largo*b.ancho)-(a.largo*a.ancho));
+
+    let placas=[];
+    while(flat.length>0){
+        const placa={w:pW,h:pH,espacios:[{x:0,y:0,w:pW,h:pH}],colocadas:[]};
+        for(let i=0;i<flat.length;i++){
+            const p=flat[i];
+            for(let j=0;j<placa.espacios.length;j++){
+                const es=placa.espacios[j];
+                let fits=false,rot=false;
+                if(p.largo<=es.w&&p.ancho<=es.h){fits=true;rot=false;}
+                else if(p.veta&&p.ancho<=es.w&&p.largo<=es.h){fits=true;rot=true;}
+                if(fits){
+                    const fW=rot?p.ancho:p.largo, fH=rot?p.largo:p.ancho;
+                    placa.colocadas.push({x:es.x,y:es.y,w:fW,h:fH,pOrig:p,rotada:rot});
+                    placa.espacios.splice(j,1);
+                    if(es.w-fW-kerf>10) placa.espacios.push({x:es.x+fW+kerf,y:es.y,w:es.w-fW-kerf,h:fH});
+                    if(es.h-fH-kerf>10) placa.espacios.push({x:es.x,y:es.y+fH+kerf,w:es.w,h:es.h-fH-kerf});
+                    flat.splice(i,1);i--;break;
+                }
+            }
+        }
+        placas.push(placa);
+    }
+    ultimasPlacas=placas;
+    renderizar(placas);
+}
+
+// ═══════════════════════════════════════════════════════════
+// RENDERIZAR RESULTADOS
+// ═══════════════════════════════════════════════════════════
+function renderizar(placas){
+    const cont=document.getElementById('resultados');
+    const resum=document.getElementById('resumenGeneral');
+    cont.innerHTML='';resum.innerHTML='';
+    const totalCanto={'0.4':0,'1.5':0,'2.0':0};
+
+    placas.forEach((placa,idx)=>{
+        const cantosPlaca={'0.4':0,'1.5':0,'2.0':0};
+
+        // Calcular metros de canto por grosor
+        placa.colocadas.forEach(p=>{
+            const c=p.pOrig.cantos, rot=p.rotada;
+            const dL=rot?p.pOrig.ancho:p.pOrig.largo;
+            const dA=rot?p.pOrig.largo:p.pOrig.ancho;
+            const mapa={s:{mm:dL,g:rot?c.z:c.s},i:{mm:dL,g:rot?c.d:c.i},z:{mm:dA,g:rot?c.i:c.z},d:{mm:dA,g:rot?c.s:c.d}};
+            Object.values(mapa).forEach(({mm,g})=>{ if(g) cantosPlaca[g]=(cantosPlaca[g]||0)+mm; });
+        });
+        Object.keys(cantosPlaca).forEach(g=>totalCanto[g]=(totalCanto[g]||0)+cantosPlaca[g]);
+
+        const areaUsada=placa.colocadas.reduce((a,p)=>a+p.w*p.h,0);
+        const pct=((areaUsada/(placa.w*placa.h))*100).toFixed(1);
+
+        const wrap=document.createElement('div');
+        wrap.className='placa-wrap';
+
+        wrap.innerHTML=`
+            <div class="placa-header">
+                <b>Placa #${idx+1}</b>
+                <span>${placa.w}×${placa.h} mm &nbsp;|&nbsp; ${placa.colocadas.length} piezas &nbsp;|&nbsp; ${pct}% utilización</span>
+            </div>
+            <div class="canvas-container"><canvas id="canvas-${idx}"></canvas></div>
+            <div class="placa-data">
+                <div class="ptabs">
+                    <div class="ptab active" onclick="switchTab(${idx},'piezas',this)">Piezas cortadas</div>
+                    <div class="ptab" onclick="switchTab(${idx},'sobrantes',this)">Sobrantes</div>
+                    <div class="ptab" onclick="switchTab(${idx},'tapacanto',this)">Tapacanto</div>
+                </div>
+                <div id="tab-${idx}-piezas">${renderTablaPiezas(placa,idx)}</div>
+                <div id="tab-${idx}-sobrantes" style="display:none;">${renderSobrantes(placa)}</div>
+                <div id="tab-${idx}-tapacanto" style="display:none;">${renderResumenCanto(cantosPlaca)}</div>
+            </div>`;
+
+        cont.appendChild(wrap);
+        drawCanvas(idx,placa);
+    });
+
+    // Resumen final
+    const totalM=Object.values(totalCanto).reduce((a,mm)=>a+(mm/1000)*1.10,0);
+    const lineas=Object.entries(totalCanto).filter(([,mm])=>mm>0)
+        .map(([g,mm])=>`<div class="res-line"><span>${cantoTag(g)} Tapacanto ${g}mm</span><span>${((mm/1000)*1.10).toFixed(2)} m</span></div>`)
+        .join('');
+
+    resum.innerHTML=`<div class="resumen-final-box" id="resumenBox">
+        <h3>📊 Resumen de Materiales</h3>
+        <div class="res-line"><span>Total placas utilizadas</span><span>${placas.length}</span></div>
+        ${lineas}
+        <div class="res-line"><span>TOTAL TAPACANTO</span><span>${totalM.toFixed(2)} m</span></div>
+    </div>`;
+    document.getElementById('btnPdf').style.display='block';
+
+    if(currentProyectoId){
+        apiFetch('/optimizaciones',{method:'POST',body:JSON.stringify({
+            proyecto_id:currentProyectoId,
+            total_placas:placas.length,
+            total_tapacanto_metros:totalM,
+            resultado_json:{placas:placas.map(p=>({colocadas:p.colocadas.length,espacios:p.espacios.length}))}
+        })}).then(()=>toast('💾 Optimización guardada en historial')).catch(()=>{});
+    }
+}
+
+function switchTab(idx,tab,el){
+    ['piezas','sobrantes','tapacanto'].forEach(t=>{
+        const d=document.getElementById(`tab-${idx}-${t}`);
+        if(d)d.style.display=t===tab?'block':'none';
+    });
+    el.closest('.placa-data').querySelectorAll('.ptab').forEach(b=>b.classList.remove('active'));
+    el.classList.add('active');
+}
+
+function renderTablaPiezas(placa,pIdx){
+    if(!placa.colocadas.length)return'<p style="color:#aaa;font-size:0.8em;">Sin piezas.</p>';
+    const rows=placa.colocadas.map(p=>{
+        const c=p.pOrig.cantos,rot=p.rotada;
+        const cs=rot?c.z:c.s,ci=rot?c.d:c.i,cz=rot?c.i:c.z,cd=rot?c.s:c.d;
+        const col=PALETA[(p.pOrig.uid-1)%PALETA.length];
+        return `<tr>
+            <td><div style="display:inline-flex;align-items:center;justify-content:center;width:24px;height:24px;border-radius:50%;background:${col};font-size:0.72em;font-weight:700;">${p.pOrig.uid}</div></td>
+            <td><b>${p.pOrig.largo}×${p.pOrig.ancho}</b>${rot?'<small style="color:#888"> (girada)</small>':''}</td>
+            <td style="color:#1565c0;font-weight:700;">${p.w}×${p.h} mm</td>
+            <td class="tdc">${cs?cantoTag(cs):'—'}</td>
+            <td class="tdc">${ci?cantoTag(ci):'—'}</td>
+            <td class="tdc">${cz?cantoTag(cz):'—'}</td>
+            <td class="tdc">${cd?cantoTag(cd):'—'}</td>
+        </tr>`;
+    }).join('');
+    return `<table id="table-${pIdx}" style="margin-top:6px;">
+        <thead><tr><th>#</th><th>Original</th><th>Medida corte</th><th>Sup</th><th>Inf</th><th>Izq</th><th>Der</th></tr></thead>
+        <tbody>${rows}</tbody></table>`;
+}
+
+function renderSobrantes(placa){
+    const utiles=placa.espacios.filter(e=>e.w>50&&e.h>50);
+    if(!utiles.length)return'<p style="color:#aaa;font-size:0.8em;margin-top:8px;">Sin sobrantes aprovechables.</p>';
+    return`<div style="margin-top:8px;">`+
+        utiles.map(e=>`<div class="sobrante-chip">📐 <b>${Math.round(e.w)}×${Math.round(e.h)} mm</b> <span style="color:#888;font-size:0.75em;">${((e.w*e.h)/10000).toFixed(0)} cm²</span></div>`).join('')
+        +'</div>';
+}
+
+function renderResumenCanto(c){
+    const lines=Object.entries(c).filter(([,mm])=>mm>0)
+        .map(([g,mm])=>`<div class="canto-resumen-line"><span>${cantoTag(g)} Tapacanto ${g}mm</span><span><b>${(mm/1000).toFixed(2)} m</b> × 1.10 = <b>${((mm/1000)*1.10).toFixed(2)} m</b></span></div>`).join('');
+    return`<div class="canto-resumen-box" style="margin-top:6px;">${lines||'<span style="color:#aaa;font-size:0.8em;">Sin tapacanto en esta placa.</span>'}</div>`;
+}
+
+// ═══════════════════════════════════════════════════════════
+// CANVAS — plano técnico con cotas y medidas
+// ═══════════════════════════════════════════════════════════
+function drawCanvas(idx, placa){
+    const canvas=document.getElementById('canvas-'+idx);
+    const MARGIN=44;
+    const maxW=980, maxH=520;
+    const esc=Math.min((maxW-MARGIN*2)/placa.w,(maxH-MARGIN*2)/placa.h);
+    canvas.width=placa.w*esc+MARGIN*2;
+    canvas.height=placa.h*esc+MARGIN*2;
+    const ctx=canvas.getContext('2d');
+    const OX=MARGIN, OY=MARGIN;
+
+    ctx.clearRect(0,0,canvas.width,canvas.height);
+
+    // Fondo placa (material)
+    ctx.fillStyle='#f5ede0';
+    ctx.fillRect(OX,OY,placa.w*esc,placa.h*esc);
+    ctx.strokeStyle='#444'; ctx.lineWidth=2;
+    ctx.strokeRect(OX,OY,placa.w*esc,placa.h*esc);
+
+    // Sobrantes (fondo verde claro, detrás de piezas)
+    placa.espacios.filter(e=>e.w>50&&e.h>50).forEach(e=>{
+        const ex=OX+e.x*esc,ey=OY+e.y*esc,ew=e.w*esc,eh=e.h*esc;
+        ctx.fillStyle='rgba(200,230,180,0.65)';
+        ctx.fillRect(ex,ey,ew,eh);
+        ctx.strokeStyle='#7cb342'; ctx.lineWidth=1;
+        ctx.setLineDash([5,3]); ctx.strokeRect(ex,ey,ew,eh); ctx.setLineDash([]);
+        // Medida del sobrante
+        const fsz=Math.max(7,Math.min(10,Math.min(ew,eh)/5));
+        ctx.fillStyle='#4a7c14'; ctx.font=`bold ${fsz}px Arial`; ctx.textAlign='center';
+        if(ew>70&&eh>22) ctx.fillText(`${Math.round(e.w)}×${Math.round(e.h)}`,ex+ew/2,ey+eh/2+fsz/3);
+    });
+
+    // Piezas
+    placa.colocadas.forEach(p=>{
+        const px=OX+p.x*esc,py=OY+p.y*esc,pw=p.w*esc,ph=p.h*esc;
+        const col=PALETA[(p.pOrig.uid-1)%PALETA.length];
+
+        ctx.fillStyle=col+'cc';
+        ctx.fillRect(px,py,pw,ph);
+        ctx.strokeStyle='#444'; ctx.lineWidth=1.2;
+        ctx.strokeRect(px,py,pw,ph);
+
+        // Cantos coloreados
+        const c=p.pOrig.cantos,rot=p.rotada;
+        const csG=rot?c.z:c.s,ciG=rot?c.d:c.i,czG=rot?c.i:c.z,cdG=rot?c.s:c.d;
+        const cantoColor=g=>g==='0.4'?'#1565c0':g==='1.5'?'#7b1fa2':'#c62828';
+        const T=5;
+        function drawCanto(g,x1,y1,x2,y2){
+            if(!g)return;
+            ctx.strokeStyle=cantoColor(g); ctx.lineWidth=T;
+            ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+        }
+        drawCanto(csG,px,py+T/2,px+pw,py+T/2);
+        drawCanto(ciG,px,py+ph-T/2,px+pw,py+ph-T/2);
+        drawCanto(czG,px+T/2,py,px+T/2,py+ph);
+        drawCanto(cdG,px+pw-T/2,py,px+pw-T/2,py+ph);
+
+        // ID y medidas de corte
+        const fsz=Math.max(7,Math.min(13,Math.min(pw,ph)/5));
+        ctx.textAlign='center'; ctx.fillStyle='rgba(0,0,0,0.8)';
+
+        // Número de pieza
+        if(pw>20&&ph>14){
+            ctx.font=`bold ${fsz+1}px Arial`;
+            ctx.fillText('#'+p.pOrig.uid, px+pw/2, py+ph/2-(ph>40?fsz/2:0));
+        }
+
+        // Medida ancho (horizontal dentro de pieza)
+        if(pw>55&&ph>24){
+            ctx.font=`${Math.max(6,fsz-2)}px Arial`; ctx.fillStyle='#222';
+            ctx.fillText(p.w+'mm', px+pw/2, py+ph/2+(ph>40?fsz:0));
+        }
+        // Medida alto (vertical dentro de pieza)
+        if(ph>70&&pw>28){
+            ctx.save();
+            ctx.translate(px+14,py+ph/2);
+            ctx.rotate(-Math.PI/2);
+            ctx.font=`${Math.max(6,fsz-2)}px Arial`; ctx.fillStyle='#555';
+            ctx.fillText(p.h+'mm',0,0);
+            ctx.restore();
+        }
+    });
+
+    // Cotas externas
+    drawCota(ctx,OX,OY-10,OX+placa.w*esc,OY-10,placa.w+' mm',true);
+    drawCota(ctx,OX-10,OY,OX-10,OY+placa.h*esc,placa.h+' mm',false);
+
+    // Leyenda de cantos (esquina inferior derecha)
+    const leyenda=[['#1565c0','Canto 0.4mm'],['#7b1fa2','Canto 1.5mm'],['#c62828','Canto 2.0mm']];
+    let ly=OY+placa.h*esc-4;
+    leyenda.slice().reverse().forEach(([col,txt])=>{
+        ctx.fillStyle=col; ctx.fillRect(OX+placa.w*esc-90,ly-8,18,5);
+        ctx.font='8px Arial'; ctx.fillStyle='#333'; ctx.textAlign='left';
+        ctx.fillText(txt,OX+placa.w*esc-68,ly-4);
+        ly-=13;
+    });
+}
+
+function drawCota(ctx,x1,y1,x2,y2,label,horiz){
+    ctx.strokeStyle='#444'; ctx.fillStyle='#444'; ctx.lineWidth=0.8;
+    ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+    const hs=4;
+    if(horiz){
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1+hs,y1-hs/2);ctx.lineTo(x1+hs,y1+hs/2);ctx.closePath();ctx.fill();
+        ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-hs,y2-hs/2);ctx.lineTo(x2-hs,y2+hs/2);ctx.closePath();ctx.fill();
+        ctx.font='bold 9px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
+        ctx.fillText(label,(x1+x2)/2,y1-3);
+    } else {
+        ctx.beginPath();ctx.moveTo(x1,y1);ctx.lineTo(x1-hs/2,y1+hs);ctx.lineTo(x1+hs/2,y1+hs);ctx.closePath();ctx.fill();
+        ctx.beginPath();ctx.moveTo(x2,y2);ctx.lineTo(x2-hs/2,y2-hs);ctx.lineTo(x2+hs/2,y2-hs);ctx.closePath();ctx.fill();
+        ctx.save();ctx.translate(x1-4,(y1+y2)/2);ctx.rotate(-Math.PI/2);
+        ctx.font='bold 9px Arial';ctx.textAlign='center';ctx.fillStyle='#111';
+        ctx.fillText(label,0,0);ctx.restore();
+    }
+}
+
+// ═══════════════════════════════════════════════════════════
+// PDF
+// ═══════════════════════════════════════════════════════════
+async function exportarPDF(){
+    const {jsPDF}=window.jspdf;
+    const pdf=new jsPDF('l','mm','a4');
+    const mat=document.getElementById('tipoMaterial').value;
+
+    document.querySelectorAll('.placa-wrap').forEach((wrap,i)=>{
+        if(i>0) pdf.addPage();
+        pdf.setFillColor(26,26,46); pdf.rect(0,0,297,14,'F');
+        pdf.setTextColor(255,255,255); pdf.setFontSize(11); pdf.setFont(undefined,'bold');
+        pdf.text('QUINCAMAT — PLANO DE CORTE',10,10);
+        pdf.setFontSize(9); pdf.setFont(undefined,'normal');
+        pdf.text(`Placa #${i+1} | Material: ${mat} | ${new Date().toLocaleDateString('es-CL')}`,287,10,{align:'right'});
+        pdf.setTextColor(0,0,0);
+
+        const canvas=wrap.querySelector('canvas');
+        const cw=canvas.width,ch=canvas.height,ratio=cw/ch;
+        const maxW=277,maxH=130;
+        let iw=maxW,ih=maxW/ratio;
+        if(ih>maxH){ih=maxH;iw=ih*ratio;}
+        pdf.addImage(canvas.toDataURL('image/png'),'PNG',(297-iw)/2,17,iw,ih);
+
+        const tbl=wrap.querySelector(`[id^="table-"]`);
+        if(tbl){
+            pdf.autoTable({
+                html:tbl, startY:17+ih+4,
+                margin:{left:10,right:10}, theme:'grid',
+                headStyles:{fillColor:[26,26,46],textColor:255,fontSize:7},
+                bodyStyles:{fontSize:7},
+                columnStyles:{0:{cellWidth:12},2:{cellWidth:32}}
+            });
+        }
+    });
+
+    // Página resumen
+    pdf.addPage();
+    pdf.setFillColor(26,26,46); pdf.rect(0,0,297,14,'F');
+    pdf.setTextColor(255,255,255); pdf.setFontSize(12); pdf.setFont(undefined,'bold');
+    pdf.text('RESUMEN DE MATERIALES',10,10);
+    pdf.setTextColor(0,0,0); let y=26;
+    document.getElementById('resumenBox').querySelectorAll('.res-line').forEach(line=>{
+        const txts=[...line.querySelectorAll('span')].map(s=>s.textContent.trim());
+        if(txts.length>=2){
+            pdf.setFontSize(10); pdf.setFont(undefined,'normal'); pdf.text(txts[0],14,y);
+            pdf.setFont(undefined,'bold'); pdf.text(txts[1],283,y,{align:'right'});
+            y+=9;
+        }
+    });
+    pdf.save(`Quincamat_Corte_${new Date().toISOString().slice(0,10)}.pdf`);
+}
+
+// ═══════════════════════════════════════════════════════════
+// GUARDAR PROYECTO
+// ═══════════════════════════════════════════════════════════
+async function guardarProyecto(){
+    const nombre=document.getElementById('inputNomProy').value.trim();
+    if(!nombre){toast('Escribe un nombre para el proyecto','error');return;}
+    if(!piezasModelos.length){toast('Agrega al menos una pieza','error');return;}
+    const data={
+        nombre,
+        cliente_id:document.getElementById('selClienteOpt').value||null,
+        tipo_material:document.getElementById('tipoMaterial').value,
+        ancho_placa:parseFloat(document.getElementById('anchoPlaca').value),
+        alto_placa:parseFloat(document.getElementById('altoPlaca').value),
+        kerf:parseFloat(document.getElementById('kerf').value),
+        piezas:piezasModelos.map(p=>({
+            ancho:p.largo, alto:p.ancho, cantidad:p.cant, veta:p.veta,
+            canto_sup:!!p.cantos.s, canto_inf:!!p.cantos.i,
+            canto_izq:!!p.cantos.z, canto_der:!!p.cantos.d
+        }))
+    };
+    try{
+        const proy=await apiFetch('/proyectos',{method:'POST',body:JSON.stringify(data)});
+        currentProyectoId=proy.id;
+        toast('✅ Proyecto guardado');
+    }catch(e){}
+}
+
+// ═══════════════════════════════════════════════════════════
+// DASHBOARD
+// ═══════════════════════════════════════════════════════════
+async function cargarDashboard(){
+    try{
+        const [proy,cli,opt]=await Promise.all([apiFetch('/proyectos'),apiFetch('/clientes'),apiFetch('/optimizaciones')]);
+        document.getElementById('st-proy').textContent=proy.length;
+        document.getElementById('st-cli').textContent=cli.length;
+        document.getElementById('st-pend').textContent=proy.filter(p=>p.estado==='pendiente').length;
+        document.getElementById('st-opt').textContent=opt.length;
+        document.getElementById('tbl-recientes').innerHTML=proy.slice(0,8).map(p=>`
+            <tr>
+                <td><b>${p.nombre}</b></td>
+                <td>${p.cliente_nombre||'<em style="color:#bbb">—</em>'}</td>
+                <td>${p.tipo_material||'—'}</td>
+                <td><span class="badge badge-${p.estado}">${p.estado}</span></td>
+                <td>${new Date(p.created_at).toLocaleDateString('es-CL')}</td>
+                <td><button class="btn btn-blue btn-sm" onclick="cargarProy('${p.id}')">▶ Abrir</button></td>
+            </tr>`).join('');
+    }catch(e){}
+}
+
+// ═══════════════════════════════════════════════════════════
+// PROYECTOS
+// ═══════════════════════════════════════════════════════════
+async function cargarProyectos(){
+    try{
+        const proy=await apiFetch('/proyectos');
+        const b=document.getElementById('tbl-proyectos');
+        if(!proy.length){b.innerHTML='<tr><td colspan="6" style="text-align:center;color:#bbb;padding:28px;">Sin proyectos</td></tr>';return;}
+        b.innerHTML=proy.map(p=>`
+            <tr>
+                <td><b>${p.nombre}</b></td>
+                <td>${p.cliente_nombre||'—'}</td>
+                <td>${p.tipo_material||'—'}</td>
+                <td><select onchange="cambiarEstado('${p.id}',this.value)" style="padding:4px 8px;border-radius:4px;border:1px solid #ddd;">
+                    ${['pendiente','en proceso','completado','cancelado'].map(e=>`<option value="${e}"${p.estado===e?' selected':''}>${e}</option>`).join('')}
+                </select></td>
+                <td>${new Date(p.created_at).toLocaleDateString('es-CL')}</td>
+                <td style="display:flex;gap:5px;">
+                    <button class="btn btn-blue btn-sm" onclick="cargarProy('${p.id}')">▶</button>
+                    <button class="btn btn-red btn-sm" onclick="delProy('${p.id}')">🗑</button>
+                </td>
+            </tr>`).join('');
+    }catch(e){}
+}
+
+async function cambiarEstado(id,estado){
+    try{const p=await apiFetch('/proyectos/'+id);await apiFetch('/proyectos/'+id,{method:'PUT',body:JSON.stringify({...p,estado})});toast('✅ Estado actualizado');}catch(e){}
+}
+async function delProy(id){
+    if(!confirm('¿Eliminar proyecto?'))return;
+    try{await apiFetch('/proyectos/'+id,{method:'DELETE'});toast('🗑 Eliminado');cargarProyectos();}catch(e){}
+}
+async function cargarProy(id){
+    try{
+        const proy=await apiFetch('/proyectos/'+id);
+        piezasModelos=proy.piezas.map((p,i)=>({
+            id:p.id, largo:parseFloat(p.ancho), ancho:parseFloat(p.alto),
+            cant:p.cantidad, veta:p.veta,
+            cantos:{s:p.canto_sup?'0.4':null,i:p.canto_inf?'0.4':null,z:p.canto_izq?'0.4':null,d:p.canto_der?'0.4':null},
+            uid:i+1
+        }));
+        document.getElementById('tipoMaterial').value=proy.tipo_material||'m15';
+        document.getElementById('anchoPlaca').value=proy.ancho_placa||2480;
+        document.getElementById('altoPlaca').value=proy.alto_placa||1810;
+        document.getElementById('kerf').value=proy.kerf||4;
+        document.getElementById('inputNomProy').value=proy.nombre;
+        currentProyectoId=proy.id;
+        cambiarMaterial(); actualizarTablaPrevia();
+        document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+        document.querySelectorAll('.nav-tab').forEach(t=>t.classList.remove('active'));
+        document.getElementById('page-optimizador').classList.add('active');
+        document.querySelectorAll('.nav-tab')[1].classList.add('active');
+        toast('✅ Proyecto cargado: '+proy.nombre);
+    }catch(e){}
+}
+
+// ═══════════════════════════════════════════════════════════
+// CLIENTES
+// ═══════════════════════════════════════════════════════════
+async function cargarClientes(){
+    try{
+        const cli=await apiFetch('/clientes');
+        const sel=document.getElementById('selClienteOpt');
+        sel.innerHTML='<option value="">Sin cliente</option>';
+        cli.forEach(c=>sel.innerHTML+=`<option value="${c.id}">${c.nombre}</option>`);
+        const b=document.getElementById('tbl-clientes');
+        if(!cli.length){b.innerHTML='<tr><td colspan="4" style="text-align:center;color:#bbb;padding:28px;">Sin clientes</td></tr>';return;}
+        b.innerHTML=cli.map(c=>`
+            <tr>
+                <td><b>${c.nombre}</b></td><td>${c.telefono||'—'}</td><td>${c.email||'—'}</td>
+                <td style="display:flex;gap:5px;">
+                    <button class="btn btn-blue btn-sm" onclick="editCli('${c.id}','${esc(c.nombre)}','${esc(c.telefono||'')}','${esc(c.email||'')}','${esc(c.direccion||'')}')">✏️</button>
+                    <button class="btn btn-red btn-sm" onclick="delCli('${c.id}')">🗑</button>
+                </td>
+            </tr>`).join('');
+    }catch(e){}
+}
+function esc(s){return String(s).replace(/'/g,"&#39;");}
+function abrirModalCliente(){
+    ['mCliId','mCliNombre','mCliTel','mCliEmail','mCliDir'].forEach(id=>document.getElementById(id).value='');
+    document.getElementById('mCliTitulo').textContent='Nuevo Cliente';
+    document.getElementById('modalCliente').classList.add('open');
+}
+function cerrarModalCliente(){document.getElementById('modalCliente').classList.remove('open');}
+function editCli(id,n,t,e,d){
+    document.getElementById('mCliId').value=id;
+    document.getElementById('mCliNombre').value=n;
+    document.getElementById('mCliTel').value=t;
+    document.getElementById('mCliEmail').value=e;
+    document.getElementById('mCliDir').value=d;
+    document.getElementById('mCliTitulo').textContent='Editar Cliente';
+    document.getElementById('modalCliente').classList.add('open');
+}
+async function guardarCliente(){
+    const id=document.getElementById('mCliId').value;
+    const data={nombre:document.getElementById('mCliNombre').value.trim(),telefono:document.getElementById('mCliTel').value.trim(),email:document.getElementById('mCliEmail').value.trim(),direccion:document.getElementById('mCliDir').value.trim()};
+    if(!data.nombre){toast('Nombre requerido','error');return;}
+    try{
+        if(id) await apiFetch('/clientes/'+id,{method:'PUT',body:JSON.stringify(data)});
+        else   await apiFetch('/clientes',{method:'POST',body:JSON.stringify(data)});
+        toast('✅ Cliente guardado');cerrarModalCliente();cargarClientes();
+    }catch(e){}
+}
+async function delCli(id){
+    if(!confirm('¿Eliminar?'))return;
+    try{await apiFetch('/clientes/'+id,{method:'DELETE'});toast('🗑 Eliminado');cargarClientes();}catch(e){}
+}
+
+// HISTORIAL
+async function cargarHistorial(){
+    try{
+        const h=await apiFetch('/optimizaciones');
+        const b=document.getElementById('tbl-historial');
+        if(!h.length){b.innerHTML='<tr><td colspan="6" style="text-align:center;color:#bbb;padding:28px;">Sin historial</td></tr>';return;}
+        b.innerHTML=h.map(o=>`
+            <tr>
+                <td>${new Date(o.created_at).toLocaleString('es-CL')}</td>
+                <td>${o.proyecto_nombre||'—'}</td><td>${o.cliente_nombre||'—'}</td>
+                <td><b>${o.total_placas}</b></td>
+                <td><b>${parseFloat(o.total_tapacanto_metros).toFixed(2)} m</b></td>
+                <td><button class="btn btn-red btn-sm" onclick="delOpt('${o.id}')">🗑</button></td>
+            </tr>`).join('');
+    }catch(e){}
+}
+async function delOpt(id){
+    if(!confirm('¿Eliminar?'))return;
+    try{await apiFetch('/optimizaciones/'+id,{method:'DELETE'});toast('🗑 Eliminado');cargarHistorial();}catch(e){}
+}
+
+// INIT
+window.onload=()=>{
+    renderCantosInput(); cambiarMaterial(); cargarDashboard();
+    apiFetch('/clientes').then(cli=>{
+        const sel=document.getElementById('selClienteOpt');
+        sel.innerHTML='<option value="">Sin cliente</option>';
+        cli.forEach(c=>sel.innerHTML+=`<option value="${c.id}">${c.nombre}</option>`);
+    }).catch(()=>{});
+};
+</script>
+</body>
+</html>
